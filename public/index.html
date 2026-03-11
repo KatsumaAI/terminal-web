@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Web Terminal</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    
+    :root {
+      --bg: #0a0a0f;
+      --bg-secondary: #12121a;
+      --text: #f4f4f5;
+      --accent: #6366f1;
+      --border: rgba(255,255,255,0.08);
+    }
+    
+    body {
+      font-family: 'JetBrains Mono', 'Fira Code', 'Courier New', monospace;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    
+    header {
+      background: var(--bg-secondary);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    
+    h1 { font-size: 1rem; font-weight: 600; }
+    
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.8rem;
+      color: #888;
+    }
+    
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #22c55e;
+    }
+    
+    #output {
+      flex: 1;
+      padding: 15px;
+      overflow-y: auto;
+      background: #0a0a0f;
+      font-size: 14px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    
+    #input-area {
+      background: var(--bg-secondary);
+      border-top: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+    
+    .prompt {
+      color: #22c55e;
+      font-weight: bold;
+    }
+    
+    #command-input {
+      flex: 1;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px 14px;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 14px;
+      outline: none;
+    }
+    
+    #command-input:focus {
+      border-color: var(--accent);
+    }
+    
+    #run-btn {
+      background: var(--accent);
+      color: white;
+      border: none;
+      border-radius: 6px;
+      padding: 10px 20px;
+      font-family: inherit;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    
+    #run-btn:hover {
+      background: #818cf8;
+    }
+    
+    .info-bar {
+      background: var(--bg-secondary);
+      border-top: 1px solid var(--border);
+      padding: 8px 20px;
+      font-size: 0.75rem;
+      color: #666;
+      display: flex;
+      gap: 20px;
+    }
+    
+    .output-line { margin-bottom: 2px; }
+    .output-error { color: #ef4444; }
+    .output-success { color: #22c55e; }
+    .output-info { color: #6366f1; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Terminal</h1>
+    <div class="status">
+      <span class="status-dot" id="status-dot"></span>
+      <span id="status-text">Ready</span>
+    </div>
+  </header>
+  
+  <div id="output">
+    <div class="output-line output-info">Welcome to Web Terminal</div>
+    <div class="output-line">Type a command and press Enter or click Run</div>
+    <div class="output-line output-info">---</div>
+  </div>
+  
+  <form id="input-area">
+    <span class="prompt">$</span>
+    <input type="text" id="command-input" placeholder="Enter command..." autocomplete="off" autofocus>
+    <button type="submit" id="run-btn">Run</button>
+  </form>
+  
+  <div class="info-bar" id="info-bar">
+    <span>Loading...</span>
+  </div>
+  
+  <script>
+    const output = document.getElementById('output');
+    const input = document.getElementById('command-input');
+    const statusDot = document.getElementById('status-dot');
+    const statusText = document.getElementById('status-text');
+    
+    function addOutput(text, className = '') {
+      const line = document.createElement('div');
+      line.className = 'output-line ' + className;
+      line.textContent = text;
+      output.appendChild(line);
+      output.scrollTop = output.scrollHeight;
+    }
+    
+    async function runCommand() {
+      const command = input.value.trim();
+      if (!command) return;
+      
+      addOutput('$ ' + command);
+      input.value = '';
+      statusText.textContent = 'Running...';
+      
+      try {
+        const res = await fetch('/api/exec', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ command })
+        });
+        
+        const data = await res.json();
+        
+        if (data.error) {
+          addOutput('Error: ' + data.error, 'output-error');
+        }
+        
+      } catch (error) {
+        addOutput('Error: ' + error.message, 'output-error');
+      }
+      
+      statusText.textContent = 'Ready';
+    }
+    
+    document.getElementById('input-area').addEventListener('submit', (e) => {
+      e.preventDefault();
+      runCommand();
+    });
+    
+    // Load system info
+    fetch('/api/system')
+      .then(r => r.json())
+      .then(info => {
+        document.getElementById('info-bar').innerHTML = `
+          <span>Host: ${info.hostname}</span>
+          <span>Platform: ${info.platform} (${info.arch})</span>
+          <span>Type: ${info.type}</span>
+        `;
+      })
+      .catch(() => {
+        document.getElementById('info-bar').innerHTML = '<span>System info unavailable</span>';
+      });
+    
+    input.focus();
+  </script>
+</body>
+</html>
